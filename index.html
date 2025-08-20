@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Sistem Piket Digital</title>
+<style>
+  body { font-family: sans-serif; padding: 20px; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }
+  th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+  th { background-color: #f2f2f2; }
+  .green { color: white; background-color: green; padding: 5px 10px; border-radius: 5px; }
+  .red { color: white; background-color: red; padding: 5px 10px; border-radius: 5px; }
+  .thanks-msg { font-style: italic; color: #555; margin-top:5px;}
+  img.thumbnail { width: 50px; height: 50px; object-fit: cover; border-radius: 5px; }
+  #notifToast { position: fixed; bottom: 20px; right: 20px; background: #fffae6; padding: 10px; border: 1px solid #ccc; border-radius: 5px; display:none; max-width:250px;}
+  .role-select { margin-bottom: 20px; }
+</style>
+</head>
+<body>
+
+<h2>Sistem Piket Kelas X-6</h2>
+
+<!-- Pilih role (cuma guru/admin) -->
+<div class="role-select">
+  <label>Pilih role: </label>
+  <select id="roleSelect">
+    <option value="siswa">Siswa</option>
+    <option value="guru">Guru/Admin</option>
+  </select>
+</div>
+
+<!-- Tabel lengkap untuk guru/admin -->
+<div id="fullTableDiv">
+  <h3>Jadwal Piket Lengkap</h3>
+  <table id="fullSchedule">
+    <thead>
+      <tr><th>Hari</th><th>Nama Siswa</th><th>Status</th><th>Foto</th><th>Pesan</th></tr>
+    </thead>
+    <tbody id="scheduleBody"></tbody>
+  </table>
+</div>
+
+<!-- Tampilan siswa -->
+<div id="siswaDiv">
+  <p>Hari ini: <span id="todaySpan"></span></p>
+  <input type="text" id="searchInput" placeholder="Cari nama siswa...">
+  <div id="searchResult"></div>
+  <h4>Status teman hari ini:</h4>
+  <table id="todayTable">
+    <thead>
+      <tr><th>Nama</th><th>Status</th><th>Aksi</th><th>Pesan</th></tr>
+    </thead>
+    <tbody id="todayBody"></tbody>
+  </table>
+</div>
+
+<div id="notifToast"></div>
+
+<script>
+const schedule = {
+  senin: ["yasmin","salomita","rania","hanifa","devin","marverian","krisna","jelita"],
+  selasa: ["habsi","fahri","aisyah","cantika","fardan","indika","beryl"],
+  rabu: ["sivia","safa","nabila","sheva","afiqa","raditya","makhrus"],
+  kamis: ["marla","rohma","dinda","dewi","abiyi","naufal","ibrahim"],
+  jumat: ["dea","ziah","cikal","calista","atta","lysandra","rendy"]
+}
+
+function getToday() {
+  const days = ["minggu","senin","selasa","rabu","kamis","jumat","sabtu"];
+  return days[new Date().getDay()];
+}
+
+const today = getToday();
+document.getElementById("todaySpan").textContent = today;
+
+// role select
+const roleSelect = document.getElementById("roleSelect")
+const fullTableDiv = document.getElementById("fullTableDiv")
+const siswaDiv = document.getElementById("siswaDiv")
+
+roleSelect.addEventListener("change", () => {
+  if(roleSelect.value === "guru") {
+    fullTableDiv.style.display = "block"
+    siswaDiv.style.display = "none"
+  } else {
+    fullTableDiv.style.display = "none"
+    siswaDiv.style.display = "block"
+  }
+})
+
+// initial role
+roleSelect.dispatchEvent(new Event('change'))
+
+// localStorage
+const storageKey = `piketStatus_${new Date().toISOString().split('T')[0]}`
+let piketStatus = JSON.parse(localStorage.getItem(storageKey) || "{}")
+
+// render full table guru/admin
+const scheduleBody = document.getElementById("scheduleBody")
+function renderFullTable() {
+  scheduleBody.innerHTML = ""
+  for(const day in schedule){
+    schedule[day].forEach(name => {
+      const statusObj = piketStatus[name]
+      const status = statusObj?.status === "sudah" ? "Sudah Piket" : "Belum Piket"
+      const statusClass = statusObj?.status === "sudah" ? "green" : "red"
+      const imgSrc = statusObj?.photo || ""
+      const msg = statusObj?.status==="sudah" ? "Terimakasih telah melaksanakan piket hari ini, semangat terus !!" : ""
+      const tr = document.createElement("tr")
+      tr.innerHTML = `<td>${day}</td>
+                      <td>${name}</td>
+                      <td class="${statusClass}">${status}</td>
+                      <td>${imgSrc ? `<img src="${imgSrc}" class="thumbnail">` : ""}</td>
+                      <td>${msg}</td>`
+      scheduleBody.appendChild(tr)
+    })
+  }
+}
+renderFullTable()
+
+// render siswa table
+const todayBody = document.getElementById("todayBody")
+function renderTodayTable() {
+  todayBody.innerHTML = ""
+  schedule[today].forEach(name => {
+    const statusObj = piketStatus[name]
+    const status = statusObj?.status === "sudah" ? "Sudah Piket" : "Belum Piket"
+    const statusClass = statusObj?.status === "sudah" ? "green" : "red"
+    const msg = statusObj?.status==="sudah" ? "Terimakasih telah melaksanakan piket hari ini, semangat terus !!" : ""
+    const tr = document.createElement("tr")
+    tr.innerHTML = `<td>${name}</td>
+                    <td class="${statusClass}">${status}</td>
+                    <td>
+                      <input type="file" id="file_${name}">
+                      <button onclick="upload('${name}')">Upload</button>
+                    </td>
+                    <td class="thanks-msg">${msg}</td>`
+    todayBody.appendChild(tr)
+  })
+}
+renderTodayTable()
+
+function upload(name){
+  const fileInput = document.getElementById(`file_${name}`)
+  if(fileInput.files[0]){
+    const reader = new FileReader()
+    reader.onload = function(e){
+      piketStatus[name] = {status:"sudah", photo:e.target.result}
+      localStorage.setItem(storageKey, JSON.stringify(piketStatus))
+      renderTodayTable()
+      renderFullTable()
+      alert(`Upload berhasil untuk ${name} 💖`)
+    }
+    reader.readAsDataURL(fileInput.files[0])
+  } else {
+    alert("Pilih file dulu sayang 😘")
+  }
+}
+
+// search siswa
+const searchInput = document.getElementById("searchInput")
+const searchResult = document.getElementById("searchResult")
+
+searchInput.addEventListener("input", () => {
+  const name = searchInput.value.toLowerCase().trim()
+  searchResult.innerHTML = ""
+  if(schedule[today].includes(name)){
+    const statusObj = piketStatus[name]
+    const status = statusObj?.status === "sudah" ? "Sudah Piket" : "Belum Piket"
+    const statusClass = statusObj?.status === "sudah" ? "green" : "red"
+    const msg = statusObj?.status==="sudah" ? "Terimakasih telah melaksanakan piket hari ini, semangat terus !!" : ""
+    const div = document.createElement("div")
+    div.innerHTML = `
+      <p>${name} - <span class="${statusClass}">${status}</span></p>
+      <input type="file" id="searchFile">
+      <button id="searchUploadBtn">Upload</button>
+      <p class="thanks-msg">${msg}</p>
+    `
+    searchResult.appendChild(div)
+    document.getElementById("searchUploadBtn").addEventListener("click", () => {
+      const file = document.getElementById("searchFile").files[0]
+      if(file){
+        const reader = new FileReader()
+        reader.onload = function(e){
+          piketStatus[name] = {status:"sudah", photo:e.target.result}
+          localStorage.setItem(storageKey, JSON.stringify(piketStatus))
+          renderTodayTable()
+          renderFullTable()
+          searchInput.dispatchEvent(new Event('input'))
+          alert(`Upload berhasil untuk ${name} 💖`)
+        }
+        reader.readAsDataURL(file)
+      } else {
+        alert("Pilih file dulu sayang 😘")
+      }
+    })
+  }
+})
+
+// notif jam 14.45 untuk siswa yang jadwal hari itu
+const notifToast = document.getElementById("notifToast")
+setInterval(() => {
+  const now = new Date()
+  if(now.getHours() === 14 && now.getMinutes() === 45){
+    if(roleSelect.value==="siswa" && schedule[today].length>0){
+      // cek siapa yang belum piket hari ini
+      let notifMsg = "Haii, jangan lupa waktunya anda hari ini piket. Tetap semangat!"
+      notifToast.textContent = notifMsg
+      notifToast.style.display = "block"
+      setTimeout(()=>{notifToast.style.display="none"},5000)
+    }
+  }
+},60000)
+</script>
+
+</body>
+</html>
